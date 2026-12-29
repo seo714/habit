@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Monthly Habit Tracker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --ink: #4b5563;
+      --header-bg: #e3e6ea;
+      --header-corner-bg: #d9dde2;
+      --header-text: #272c33;
+      --header-border: #cfd4da;
+      --border: #dfe3e8;
+      --backdrop-top: #eceef1;
+      --backdrop-bottom: #f7f8fa;
+      --paper: #fcfcfd;
+      --text: #24292f;
+      --muted: #68707a;
+      --hover-bg: #f1f3f6;
+      --row-header-bg: #f3f5f7;
+      --sun-text: #c24141;
+      --sun-bg: #faecec;
+      --sat-text: #1d6fa5;
+      --sat-bg: #e6f2f8;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+      background: linear-gradient(180deg, var(--backdrop-top) 0%, var(--backdrop-bottom) 100%);
+      color: var(--text);
+      margin: 0;
+      min-height: 100vh;
+      padding: 16px 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      font-variant-numeric: tabular-nums;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .wrapper {
+      width: 100%;
+      max-width: 1240px;
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px 14px;
+      box-shadow: 0 12px 30px rgba(36, 41, 47, 0.06);
+    }
+
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .month-nav {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .month-title {
+      font-size: 1.08rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      color: var(--header-text);
+      margin: 0;
+      min-width: 168px;
+      text-align: center;
+    }
+
+    button {
+      font-family: inherit;
+      background: var(--paper);
+      border: 1px solid var(--border);
+      color: var(--header-text);
+      min-height: 36px;
+      padding: 6px 12px;
+      font-size: 0.82rem;
+      font-weight: 500;
+      cursor: pointer;
+      border-radius: 8px;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    button:hover {
+      background-color: var(--header-bg);
+      border-color: var(--header-border);
+    }
+
+    button:focus-visible,
+    .habit-name:focus-visible {
+      outline: 2px solid var(--ink);
+      outline-offset: 1px;
+    }
+
+    .action-links {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .table-scroll {
+      width: 100%;
+      overflow-x: hidden;
+      border: 1px solid var(--header-border);
+      border-radius: 8px;
+      background: var(--paper);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      font-size: clamp(0.66rem, 0.85vw, 0.8rem);
+    }
+
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0;
+      text-align: center;
+    }
+
+    thead th {
+      background-color: var(--header-bg);
+      color: var(--header-text);
+      border-bottom: 1px solid var(--header-border);
+      font-weight: 600;
+      height: 40px;
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      user-select: none;
+      text-decoration: none;
+      box-shadow: none;
+    }
+
+    thead th.sun {
+      color: var(--sun-text);
+      background-color: var(--sun-bg);
+      font-weight: 700;
+      text-decoration: none;
+      box-shadow: none;
+    }
+
+    thead th.sat {
+      color: var(--sat-text);
+      background-color: var(--sat-bg);
+      font-weight: 700;
+      text-decoration: none;
+      box-shadow: none;
+    }
+
+    th:first-child, td:first-child {
+      position: sticky;
+      left: 0;
+      width: clamp(128px, 16vw, 200px);
+      text-align: left;
+      z-index: 3;
+    }
+
+    thead th:first-child {
+      z-index: 4;
+      padding: 0 10px;
+      background-color: var(--header-corner-bg);
+      color: var(--header-text);
+      border-right: 1px solid var(--header-border);
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      font-size: clamp(0.64rem, 0.78vw, 0.75rem);
+    }
+
+    tbody td:first-child {
+      background-color: var(--row-header-bg);
+      color: var(--header-text);
+      border-right: 1px solid var(--header-border);
+      padding: 0 6px;
+      height: 40px;
+    }
+
+    tbody tr:hover td:first-child {
+      background-color: var(--header-bg);
+    }
+
+    .habit-name {
+      display: block;
+      width: 100%;
+      border: none;
+      background: transparent;
+      font-family: inherit;
+      font-size: clamp(0.7rem, 0.88vw, 0.82rem);
+      font-weight: 500;
+      color: var(--text);
+      padding: 7px 4px;
+      outline: none;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .habit-name:focus {
+      background-color: var(--paper);
+      color: var(--ink);
+      border-radius: 4px;
+      text-overflow: clip;
+    }
+
+    td.cell {
+      height: 40px;
+      cursor: pointer;
+      user-select: none;
+      background-color: var(--paper);
+      transition: background-color 0.12s ease;
+    }
+
+    td.cell:hover {
+      background-color: var(--hover-bg);
+    }
+
+    .mark-dot {
+      display: inline-block;
+      width: clamp(6px, 0.72vw, 9px);
+      height: clamp(6px, 0.72vw, 9px);
+      border-radius: 50%;
+      background-color: var(--ink);
+      vertical-align: middle;
+    }
+
+    .bottom-actions {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 10px;
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
+
+    @media (max-width: 640px) {
+      .table-scroll {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+      }
+
+      table {
+        width: max-content;
+        min-width: 100%;
+      }
+
+      th:first-child, td:first-child {
+        width: 132px;
+      }
+
+      thead th, td.cell, tbody td:first-child {
+        width: 28px;
+        height: 38px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+<div class="wrapper">
+  <div class="top-bar">
+    <div class="month-nav">
+      <button type="button" id="prevBtn" aria-label="Previous month">&lsaquo;</button>
+      <h1 class="month-title" id="monthLabel"></h1>
+      <button type="button" id="nextBtn" aria-label="Next month">&rsaquo;</button>
+    </div>
+    <div class="action-links">
+      <button type="button" id="addHabitBtn">+ Add Habit</button>
+    </div>
+  </div>
+
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr id="tableHead"></tr>
+      </thead>
+      <tbody id="tableBody"></tbody>
+    </table>
+  </div>
+
+  <div class="bottom-actions">
+    <span>Click to toggle complete. Click any habit name to edit; clearing removes it.</span>
+  </div>
+</div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import {
+    getFirestore,
+    doc,
+    setDoc,
+    onSnapshot
+  } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+  // ▼▼▼ 1. 여기 6개 값을 내 Firebase 프로젝트 설정으로 교체 ▼▼▼
+  const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyArG03GhvPAuKeXV3bDNjj09z8cHMikW0k",
+  authDomain: "habit-46824.firebaseapp.com",
+  projectId: "habit-46824",
+  storageBucket: "habit-46824.firebasestorage.app",
+  messagingSenderId: "189751078980",
+  appId: "1:189751078980:web:9e02b3818e130ecf4b4c11",
+  };
+
+  // ▼▼▼ 2. 사용자 구분 ID (필요시 uid 등으로 변경) ▼▼▼
+  const USER_SCOPE = "default";
+
+  const MONTH_EN = [
+    "JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE",
+    "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"
+  ];
+
+  const DEFAULT_ROWS = [
+    { id: "h1", type: "habit", name: "Running & Home Workout" },
+    { id: "h2", type: "habit", name: "Foreign Language Listening & Reading" },
+    { id: "h3", type: "habit", name: "EEA" },
+    { id: "h4", type: "habit", name: "30 Chinese Words" },
+    { id: "h5", type: "habit", name: "No Snacks" },
+    { id: "h6", type: "habit", name: "World Studies" },
+    { id: "h7", type: "habit", name: "Read 10m" },
+    { id: "h8", type: "habit", name: "Memorize 3 Cube Algorithms" },
+    { id: "h9", type: "habit", name: "Craftsman Information Processing" },
+    { id: "h10", type: "habit", name: "Drink Water" }
+  ];
+
+  const isFirebaseConfigured = !Object.values(FIREBASE_CONFIG).some(
+    (v) => !v || String(v).startsWith("YOUR_")
+  );
+
+  let db = null;
+  if (isFirebaseConfigured) {
+    const app = initializeApp(FIREBASE_CONFIG);
+    db = getFirestore(app);
+  }
+
+  let viewDate = new Date();
+  viewDate.setDate(1);
+  let unsubscribeMonth = null;
+
+  function getMonthKey() {
+    const y = viewDate.getFullYear();
+    const m = String(viewDate.getMonth() + 1).padStart(2, "0");
+    return `${y}-${m}`;
+  }
+
+  function loadRows() {
+    try {
+      const saved = localStorage.getItem("sageHabitRows_en_v1");
+      return saved ? JSON.parse(saved) : JSON.parse(JSON.stringify(DEFAULT_ROWS));
+    } catch {
+      return JSON.parse(JSON.stringify(DEFAULT_ROWS));
+    }
+  }
+
+  function saveRows(rows) {
+    try {
+      localStorage.setItem("sageHabitRows_en_v1", JSON.stringify(rows));
+    } catch (e) {
+      console.error(e);
+    }
+    if (db) {
+      setDoc(
+        doc(db, "habitTrackers", USER_SCOPE),
+        { rows, updatedAt: Date.now() },
+        { merge: true }
+      ).catch((e) => console.error("Firebase rows sync error:", e));
+    }
+  }
+
+  function loadChecks(monthKey) {
+    try {
+      const saved = localStorage.getItem(`sageHabitChecks_en_${monthKey}`);
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function saveChecks(monthKey, data) {
+    try {
+      localStorage.setItem(`sageHabitChecks_en_${monthKey}`, JSON.stringify(data));
+    } catch (e) {
+      console.error(e);
+    }
+    if (db) {
+      setDoc(
+        doc(db, "habitTrackers", USER_SCOPE, "months", monthKey),
+        { checks: data, updatedAt: Date.now() },
+        { merge: true }
+      ).catch((e) => console.error("Firebase checks sync error:", e));
+    }
+  }
+
+  function subscribeFirestore(monthKey) {
+    if (unsubscribeMonth) {
+      unsubscribeMonth();
+      unsubscribeMonth = null;
+    }
+    if (!db) return;
+
+    const unsubProfile = onSnapshot(
+      doc(db, "habitTrackers", USER_SCOPE),
+      (snap) => {
+        if (!snap.exists()) return;
+        const data = snap.data();
+        if (Array.isArray(data.rows)) {
+          localStorage.setItem("sageHabitRows_en_v1", JSON.stringify(data.rows));
+          renderTableOnly();
+        }
+      },
+      (e) => console.error("Firebase rows listener error:", e)
+    );
+
+    const unsubChecks = onSnapshot(
+      doc(db, "habitTrackers", USER_SCOPE, "months", monthKey),
+      (snap) => {
+        if (!snap.exists()) return;
+        const data = snap.data();
+        if (data.checks && typeof data.checks === "object") {
+          localStorage.setItem(`sageHabitChecks_en_${monthKey}`, JSON.stringify(data.checks));
+          renderTableOnly();
+        }
+      },
+      (e) => console.error("Firebase checks listener error:", e)
+    );
+
+    unsubscribeMonth = () => {
+      unsubProfile();
+      unsubChecks();
+    };
+  }
+
+  function renderCellContent(td, isChecked) {
+    td.innerHTML = "";
+    if (isChecked) {
+      const dot = document.createElement("span");
+      dot.className = "mark-dot";
+      td.appendChild(dot);
+    }
+  }
+
+  function renderTableOnly() {
+    const year = viewDate.getFullYear();
+    const month = viewDate.getMonth();
+    const monthKey = getMonthKey();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+    document.getElementById("monthLabel").textContent = `${MONTH_EN[month]} ${year}`;
+
+    const rows = loadRows();
+    const checks = loadChecks(monthKey);
+
+    const theadRow = document.getElementById("tableHead");
+    theadRow.innerHTML = "";
+
+    const corner = document.createElement("th");
+    corner.textContent = MONTH_EN[month];
+    theadRow.appendChild(corner);
+
+    for (let day = 1; day <= daysInMonth; day++) {
+      const th = document.createElement("th");
+      th.textContent = day;
+      const dow = new Date(year, month, day).getDay();
+      if (dow === 0) th.classList.add("sun");
+      if (dow === 6) th.classList.add("sat");
+      theadRow.appendChild(th);
+    }
+
+    const tbody = document.getElementById("tableBody");
+    tbody.innerHTML = "";
+
+    rows.forEach((row, idx) => {
+      const tr = document.createElement("tr");
+
+      const nameTd = document.createElement("td");
+      const input = document.createElement("input");
+      input.type = "text";
+      input.className = "habit-name";
+      input.value = row.name;
+      input.addEventListener("change", (e) => {
+        const updated = loadRows();
+        const val = e.target.value.trim();
+        if (!val) {
+          updated.splice(idx, 1);
+        } else {
+          updated[idx].name = val;
+        }
+        saveRows(updated);
+        renderTableOnly();
+      });
+      nameTd.appendChild(input);
+      tr.appendChild(nameTd);
+
+      const rowChecks = checks[row.id] || {};
+
+      for (let day = 1; day <= daysInMonth; day++) {
+        const td = document.createElement("td");
+        td.className = "cell";
+
+        const isChecked = Boolean(rowChecks[day]);
+        renderCellContent(td, isChecked);
+
+        td.addEventListener("click", () => {
+          const data = loadChecks(monthKey);
+          if (!data[row.id]) data[row.id] = {};
+          const next = !data[row.id][day];
+          data[row.id][day] = next;
+          saveChecks(monthKey, data);
+          renderCellContent(td, next);
+        });
+
+        tr.appendChild(td);
+      }
+
+      tbody.appendChild(tr);
+    });
+  }
+
+  function render() {
+    renderTableOnly();
+    subscribeFirestore(getMonthKey());
+  }
+
+  document.getElementById("prevBtn").addEventListener("click", () => {
+    viewDate.setMonth(viewDate.getMonth() - 1);
+    render();
+  });
+
+  document.getElementById("nextBtn").addEventListener("click", () => {
+    viewDate.setMonth(viewDate.getMonth() + 1);
+    render();
+  });
+
+  document.getElementById("addHabitBtn").addEventListener("click", () => {
+    const rows = loadRows();
+    rows.push({ id: "h_" + Date.now(), type: "habit", name: "New habit" });
+    saveRows(rows);
+    renderTableOnly();
+  });
+
+  render();
+</script>
+
+</body>
+</html>
