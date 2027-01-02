@@ -193,10 +193,33 @@
       border-right: 1px solid var(--header-border);
       padding: 0 6px;
       height: 40px;
+      cursor: grab;
+      user-select: none;
+    }
+
+    tbody td:first-child.is-dragging-touch {
+      touch-action: none;
+      cursor: grabbing;
     }
 
     tbody tr:hover td:first-child {
       background-color: var(--header-bg);
+    }
+
+    tbody tr.dragging-row {
+      opacity: 0.55;
+    }
+
+    tbody tr.dragging-row td {
+      background-color: var(--hover-bg);
+    }
+
+    tbody tr.drag-over-top td {
+      box-shadow: inset 0 2px 0 var(--ink);
+    }
+
+    tbody tr.drag-over-bottom td {
+      box-shadow: inset 0 -2px 0 var(--ink);
     }
 
     .habit-name {
@@ -213,6 +236,7 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      cursor: inherit;
     }
 
     .habit-name:focus {
@@ -220,6 +244,8 @@
       color: var(--ink);
       border-radius: 4px;
       text-overflow: clip;
+      cursor: text;
+      user-select: auto;
     }
 
     td.cell {
@@ -297,18 +323,18 @@
     </table>
   </div>
 
-  <div class="bottom-actions">
-
+  <div class="bottom-actions"></div>
 </div>
 
 <script type="module">
   if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch((err) => {
-      console.error("SW register failed:", err);
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").catch((err) => {
+        console.error("SW register failed:", err);
+      });
     });
-  });
-}
+  }
+
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
   import {
     getFirestore,
@@ -319,12 +345,12 @@
 
   // ▼▼▼ 1. 여기 6개 값을 내 Firebase 프로젝트 설정으로 교체 ▼▼▼
   const FIREBASE_CONFIG = {
-  apiKey: "AIzaSyArG03GhvPAuKeXV3bDNjj09z8cHMikW0k",
-  authDomain: "habit-46824.firebaseapp.com",
-  projectId: "habit-46824",
-  storageBucket: "habit-46824.firebasestorage.app",
-  messagingSenderId: "189751078980",
-  appId: "1:189751078980:web:9e02b3818e130ecf4b4c11",
+    apiKey: "AIzaSyArG03GhvPAuKeXV3bDNjj09z8cHMikW0k",
+    authDomain: "habit-46824.firebaseapp.com",
+    projectId: "habit-46824",
+    storageBucket: "habit-46824.firebasestorage.app",
+    messagingSenderId: "189751078980",
+    appId: "1:189751078980:web:9e02b3818e130ecf4b4c11",
   };
 
   // ▼▼▼ 2. 사용자 구분 ID (필요시 uid 등으로 변경) ▼▼▼
@@ -348,6 +374,9 @@
     { id: "h10", type: "habit", name: "Drink Water" }
   ];
 
+  const LONG_PRESS_MS = 350;
+  const MOVE_CANCEL_PX = 8;
+
   const isFirebaseConfigured = !Object.values(FIREBASE_CONFIG).some(
     (v) => !v || String(v).startsWith("YOUR_")
   );
@@ -361,6 +390,7 @@
   let viewDate = new Date();
   viewDate.setDate(1);
   let unsubscribeMonth = null;
+  let isReorderingRows = false;
 
   function getMonthKey() {
     const y = viewDate.getFullYear();
@@ -426,7 +456,7 @@
     const unsubProfile = onSnapshot(
       doc(db, "habitTrackers", USER_SCOPE),
       (snap) => {
-        if (!snap.exists()) return;
+        if (!snap.exists() || isReorderingRows) return;
         const data = snap.data();
         if (Array.isArray(data.rows)) {
           localStorage.setItem("sageHabitRows_en_v1", JSON.stringify(data.rows));
@@ -464,6 +494,146 @@
     }
   }
 
+  function attachLongPressReorder(nameTd, input, tr, rowIndex, tbody) {
+    let pressTimer = null;
+    let activePointerId = null;
+    let startX = 0;
+    let startY = 0;
+    let dragging = false;
+    let dropTargetIndex = null;
+    let dropAfter = false;
+
+    const clearDropIndicators = () => {
+      tbody.querySelectorAll("tr").forEach((el) => {
+        el.classList.remove("drag-over-top", "drag-over-bottom");
+      });
+    };
+
+    const cleanup = () => {
+      clearTimeout(pressTimer);
+      pressTimer = null;
+      activePointerId = null;
+      dragging = false;
+      isReorderingRows = false;
+      dropTargetIndex = null;
+      dropAfter = false;
+      tr.classList.remove("dragging-row");
+      nameTd.classList.remove("is-dragging-touch");
+      clearDropIndicators();
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerUp);
+    };
+
+    const updateDropTarget = (clientY) => {
+      clearDropIndicators();
+      dropTargetIndex = null;
+      dropAfter = false;
+
+      const allRows = Array.from(tbody.querySelectorAll("tr"));
+      for (let i = 0; i < allRows.length; i++) {
+        const candidate = allRows[i];
+        if (candidate === tr) continue;
+        const rect = candidate.getBoundingClientRect();
+        if (clientY >= rect.top && clientY <= rect.bottom) {
+          const after = clientY > rect.top + rect.height / 2;
+          dropTargetIndex = Number(candidate.dataset.rowIndex);
+          dropAfter = after;
+          candidate.classList.add(after ? "drag-over-bottom" : "drag-over-top");
+          return;
+        }
+      }
+
+      if (allRows.length > 0) {
+        const firstRect = allRows[0].getBoundingClientRect();
+        const lastRect = allRows[allRows.length - 1].getBoundingClientRect();
+        if (clientY < firstRect.top) {
+          const firstRow = allRows[0];
+          if (firstRow !== tr) {
+            dropTargetIndex = Number(firstRow.dataset.rowIndex);
+            dropAfter = false;
+            firstRow.classList.add("drag-over-top");
+          }
+        } else if (clientY > lastRect.bottom) {
+          const lastRow = allRows[allRows.length - 1];
+          if (lastRow !== tr) {
+            dropTargetIndex = Number(lastRow.dataset.rowIndex);
+            dropAfter = true;
+            lastRow.classList.add("drag-over-bottom");
+          }
+        }
+      }
+    };
+
+    const onPointerMove = (e) => {
+      if (e.pointerId !== activePointerId) return;
+      const dx = Math.abs(e.clientX - startX);
+      const dy = Math.abs(e.clientY - startY);
+
+      if (!dragging) {
+        if (dx > MOVE_CANCEL_PX || dy > MOVE_CANCEL_PX) {
+          clearTimeout(pressTimer);
+          pressTimer = null;
+          activePointerId = null;
+          window.removeEventListener("pointermove", onPointerMove);
+          window.removeEventListener("pointerup", onPointerUp);
+          window.removeEventListener("pointercancel", onPointerUp);
+        }
+        return;
+      }
+
+      e.preventDefault();
+      updateDropTarget(e.clientY);
+    };
+
+    const onPointerUp = (e) => {
+      if (e.pointerId !== activePointerId) return;
+
+      if (dragging && dropTargetIndex !== null) {
+        const currentRows = loadRows();
+        const fromIdx = rowIndex;
+        let insertIdx = dropAfter ? dropTargetIndex + 1 : dropTargetIndex;
+
+        if (fromIdx >= 0 && fromIdx < currentRows.length) {
+          const [movedRow] = currentRows.splice(fromIdx, 1);
+          if (fromIdx < insertIdx) {
+            insertIdx -= 1;
+          }
+          insertIdx = Math.max(0, Math.min(insertIdx, currentRows.length));
+          currentRows.splice(insertIdx, 0, movedRow);
+          saveRows(currentRows);
+          cleanup();
+          renderTableOnly();
+          return;
+        }
+      }
+
+      cleanup();
+    };
+
+    nameTd.addEventListener("pointerdown", (e) => {
+      if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
+      if (document.activeElement === input) return;
+
+      activePointerId = e.pointerId;
+      startX = e.clientX;
+      startY = e.clientY;
+
+      pressTimer = setTimeout(() => {
+        dragging = true;
+        isReorderingRows = true;
+        input.blur();
+        tr.classList.add("dragging-row");
+        nameTd.classList.add("is-dragging-touch");
+        updateDropTarget(startY);
+      }, LONG_PRESS_MS);
+
+      window.addEventListener("pointermove", onPointerMove, { passive: false });
+      window.addEventListener("pointerup", onPointerUp);
+      window.addEventListener("pointercancel", onPointerUp);
+    });
+  }
+
   function renderTableOnly() {
     const year = viewDate.getFullYear();
     const month = viewDate.getMonth();
@@ -496,6 +666,7 @@
 
     rows.forEach((row, idx) => {
       const tr = document.createElement("tr");
+      tr.dataset.rowIndex = String(idx);
 
       const nameTd = document.createElement("td");
       const input = document.createElement("input");
@@ -514,6 +685,7 @@
         renderTableOnly();
       });
       nameTd.appendChild(input);
+      attachLongPressReorder(nameTd, input, tr, idx, tbody);
       tr.appendChild(nameTd);
 
       const rowChecks = checks[row.id] || {};
