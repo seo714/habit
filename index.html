@@ -361,18 +361,7 @@
     "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"
   ];
 
-  const DEFAULT_ROWS = [
-    { id: "h1", type: "habit", name: "Running & Home Workout" },
-    { id: "h2", type: "habit", name: "Foreign Language Listening & Reading" },
-    { id: "h3", type: "habit", name: "EEA" },
-    { id: "h4", type: "habit", name: "30 Chinese Words" },
-    { id: "h5", type: "habit", name: "No Snacks" },
-    { id: "h6", type: "habit", name: "World Studies" },
-    { id: "h7", type: "habit", name: "Read 10m" },
-    { id: "h8", type: "habit", name: "Memorize 3 Cube Algorithms" },
-    { id: "h9", type: "habit", name: "Craftsman Information Processing" },
-    { id: "h10", type: "habit", name: "Drink Water" }
-  ];
+  const DEFAULT_ROWS = [];
 
   const LONG_PRESS_MS = 350;
   const MOVE_CANCEL_PX = 8;
@@ -401,9 +390,9 @@
   function loadRows() {
     try {
       const saved = localStorage.getItem("sageHabitRows_en_v1");
-      return saved ? JSON.parse(saved) : JSON.parse(JSON.stringify(DEFAULT_ROWS));
+      return saved ? JSON.parse(saved) : [];
     } catch {
-      return JSON.parse(JSON.stringify(DEFAULT_ROWS));
+      return [];
     }
   }
 
