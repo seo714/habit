@@ -148,24 +148,18 @@
       top: 0;
       z-index: 2;
       user-select: none;
-      text-decoration: none;
-      box-shadow: none;
     }
 
     thead th.sun {
       color: var(--sun-text);
       background-color: var(--sun-bg);
       font-weight: 700;
-      text-decoration: none;
-      box-shadow: none;
     }
 
     thead th.sat {
       color: var(--sat-text);
       background-color: var(--sat-bg);
       font-weight: 700;
-      text-decoration: none;
-      box-shadow: none;
     }
 
     th:first-child, td:first-child {
@@ -193,10 +187,30 @@
       border-right: 1px solid var(--header-border);
       padding: 0 6px;
       height: 40px;
+      touch-action: pan-x;
     }
 
     tbody tr:hover td:first-child {
       background-color: var(--header-bg);
+    }
+
+    tbody tr.dragging {
+      opacity: 0.92;
+      box-shadow: 0 6px 18px rgba(36, 41, 47, 0.16);
+      position: relative;
+      z-index: 10;
+    }
+
+    tbody tr.dragging td {
+      background-color: #e8eef5 !important;
+    }
+
+    tbody tr.drag-over-top td {
+      border-top: 2px solid var(--sat-text);
+    }
+
+    tbody tr.drag-over-bottom td {
+      border-bottom: 2px solid var(--sat-text);
     }
 
     .habit-name {
@@ -241,6 +255,14 @@
       border-radius: 50%;
       background-color: var(--ink);
       vertical-align: middle;
+    }
+
+    .empty-row td {
+      height: 54px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.82rem;
+      background-color: var(--paper);
     }
 
     .bottom-actions {
@@ -298,17 +320,19 @@
   </div>
 
   <div class="bottom-actions">
-
+    <span>Press and hold a habit name to reorder</span>
+  </div>
 </div>
 
 <script type="module">
   if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch((err) => {
-      console.error("SW register failed:", err);
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").catch((err) => {
+        console.error("SW register failed:", err);
+      });
     });
-  });
-}
+  }
+
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
   import {
     getFirestore,
@@ -317,17 +341,15 @@
     onSnapshot
   } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-  // ▼▼▼ 1. 여기 6개 값을 내 Firebase 프로젝트 설정으로 교체 ▼▼▼
   const FIREBASE_CONFIG = {
-  apiKey: "AIzaSyArG03GhvPAuKeXV3bDNjj09z8cHMikW0k",
-  authDomain: "habit-46824.firebaseapp.com",
-  projectId: "habit-46824",
-  storageBucket: "habit-46824.firebasestorage.app",
-  messagingSenderId: "189751078980",
-  appId: "1:189751078980:web:9e02b3818e130ecf4b4c11",
+    apiKey: "AIzaSyArG03GhvPAuKeXV3bDNjj09z8cHMikW0k",
+    authDomain: "habit-46824.firebaseapp.com",
+    projectId: "habit-46824",
+    storageBucket: "habit-46824.firebasestorage.app",
+    messagingSenderId: "189751078980",
+    appId: "1:189751078980:web:9e02b3818e130ecf4b4c11",
   };
 
-  // ▼▼▼ 2. 사용자 구분 ID (필요시 uid 등으로 변경) ▼▼▼
   const USER_SCOPE = "default";
 
   const MONTH_EN = [
@@ -335,18 +357,7 @@
     "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"
   ];
 
-  const DEFAULT_ROWS = [
-    { id: "h1", type: "habit", name: "Running & Home Workout" },
-    { id: "h2", type: "habit", name: "Foreign Language Listening & Reading" },
-    { id: "h3", type: "habit", name: "EEA" },
-    { id: "h4", type: "habit", name: "30 Chinese Words" },
-    { id: "h5", type: "habit", name: "No Snacks" },
-    { id: "h6", type: "habit", name: "World Studies" },
-    { id: "h7", type: "habit", name: "Read 10m" },
-    { id: "h8", type: "habit", name: "Memorize 3 Cube Algorithms" },
-    { id: "h9", type: "habit", name: "Craftsman Information Processing" },
-    { id: "h10", type: "habit", name: "Drink Water" }
-  ];
+  const DEFAULT_ROWS = [];
 
   const isFirebaseConfigured = !Object.values(FIREBASE_CONFIG).some(
     (v) => !v || String(v).startsWith("YOUR_")
@@ -361,6 +372,7 @@
   let viewDate = new Date();
   viewDate.setDate(1);
   let unsubscribeMonth = null;
+  let isReordering = false;
 
   function getMonthKey() {
     const y = viewDate.getFullYear();
@@ -371,9 +383,9 @@
   function loadRows() {
     try {
       const saved = localStorage.getItem("sageHabitRows_en_v1");
-      return saved ? JSON.parse(saved) : JSON.parse(JSON.stringify(DEFAULT_ROWS));
+      return saved ? JSON.parse(saved) : [];
     } catch {
-      return JSON.parse(JSON.stringify(DEFAULT_ROWS));
+      return [];
     }
   }
 
@@ -426,7 +438,7 @@
     const unsubProfile = onSnapshot(
       doc(db, "habitTrackers", USER_SCOPE),
       (snap) => {
-        if (!snap.exists()) return;
+        if (!snap.exists() || isReordering) return;
         const data = snap.data();
         if (Array.isArray(data.rows)) {
           localStorage.setItem("sageHabitRows_en_v1", JSON.stringify(data.rows));
@@ -439,7 +451,7 @@
     const unsubChecks = onSnapshot(
       doc(db, "habitTrackers", USER_SCOPE, "months", monthKey),
       (snap) => {
-        if (!snap.exists()) return;
+        if (!snap.exists() || isReordering) return;
         const data = snap.data();
         if (data.checks && typeof data.checks === "object") {
           localStorage.setItem(`sageHabitChecks_en_${monthKey}`, JSON.stringify(data.checks));
@@ -462,6 +474,105 @@
       dot.className = "mark-dot";
       td.appendChild(dot);
     }
+  }
+
+  function attachLongPressReorder(nameTd, input, tr, fromIdx, tbody) {
+    let pressTimer = null;
+    let dragging = false;
+    let startX = 0;
+    let startY = 0;
+    let targetIdx = fromIdx;
+    let placeAfter = false;
+
+    const clearIndicators = () => {
+      tbody.querySelectorAll("tr").forEach((r) => {
+        r.classList.remove("dragging", "drag-over-top", "drag-over-bottom");
+      });
+    };
+
+    const startDrag = () => {
+      dragging = true;
+      isReordering = true;
+      input.blur();
+      tr.classList.add("dragging");
+      if (navigator.vibrate) navigator.vibrate(25);
+    };
+
+    const updateTarget = (clientY) => {
+      const rowEls = Array.from(tbody.querySelectorAll("tr[data-idx]"));
+      clearIndicators();
+      tr.classList.add("dragging");
+
+      for (const rowEl of rowEls) {
+        const rect = rowEl.getBoundingClientRect();
+        if (clientY >= rect.top && clientY <= rect.bottom) {
+          const idx = Number(rowEl.dataset.idx);
+          const isBottom = clientY > rect.top + rect.height / 2;
+          targetIdx = idx;
+          placeAfter = isBottom;
+          if (idx !== fromIdx) {
+            rowEl.classList.add(isBottom ? "drag-over-bottom" : "drag-over-top");
+          }
+          break;
+        }
+      }
+    };
+
+    const finishDrag = () => {
+      clearTimeout(pressTimer);
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerUp);
+
+      if (!dragging) return;
+      dragging = false;
+      isReordering = false;
+      clearIndicators();
+
+      const updated = loadRows();
+      if (fromIdx < 0 || fromIdx >= updated.length) return;
+
+      let insertIdx = placeAfter ? targetIdx + 1 : targetIdx;
+      const [moved] = updated.splice(fromIdx, 1);
+      if (fromIdx < insertIdx) insertIdx -= 1;
+      insertIdx = Math.max(0, Math.min(updated.length, insertIdx));
+
+      if (insertIdx !== fromIdx) {
+        updated.splice(insertIdx, 0, moved);
+        saveRows(updated);
+      }
+      renderTableOnly();
+    };
+
+    const onPointerMove = (e) => {
+      if (!dragging) {
+        if (Math.hypot(e.clientX - startX, e.clientY - startY) > 8) {
+          clearTimeout(pressTimer);
+        }
+        return;
+      }
+      e.preventDefault();
+      updateTarget(e.clientY);
+    };
+
+    const onPointerUp = () => {
+      finishDrag();
+    };
+
+    nameTd.addEventListener("pointerdown", (e) => {
+      if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
+      startX = e.clientX;
+      startY = e.clientY;
+      targetIdx = fromIdx;
+      placeAfter = false;
+
+      clearTimeout(pressTimer);
+      pressTimer = setTimeout(startDrag, 350);
+
+      window.addEventListener("pointermove", onPointerMove, { passive: false });
+      window.addEventListener("pointerup", onPointerUp);
+      window.addEventListener("pointercancel", onPointerUp);
+    });
   }
 
   function renderTableOnly() {
@@ -494,8 +605,20 @@
     const tbody = document.getElementById("tableBody");
     tbody.innerHTML = "";
 
+    if (rows.length === 0) {
+      const emptyTr = document.createElement("tr");
+      emptyTr.className = "empty-row";
+      const emptyTd = document.createElement("td");
+      emptyTd.colSpan = daysInMonth + 1;
+      emptyTd.textContent = "Click + Add Habit to add your first habit.";
+      emptyTr.appendChild(emptyTd);
+      tbody.appendChild(emptyTr);
+      return;
+    }
+
     rows.forEach((row, idx) => {
       const tr = document.createElement("tr");
+      tr.dataset.idx = idx;
 
       const nameTd = document.createElement("td");
       const input = document.createElement("input");
@@ -514,6 +637,7 @@
         renderTableOnly();
       });
       nameTd.appendChild(input);
+      attachLongPressReorder(nameTd, input, tr, idx, tbody);
       tr.appendChild(nameTd);
 
       const rowChecks = checks[row.id] || {};
