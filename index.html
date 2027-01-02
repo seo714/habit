@@ -188,6 +188,9 @@
       padding: 0 6px;
       height: 40px;
       touch-action: pan-x;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
     }
 
     tbody tr:hover td:first-child {
@@ -203,6 +206,7 @@
 
     tbody tr.dragging td {
       background-color: #e8eef5 !important;
+      touch-action: none;
     }
 
     tbody tr.drag-over-top td {
@@ -227,13 +231,18 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
     }
 
-    .habit-name:focus {
+    .habit-name:not([readonly]) {
       background-color: var(--paper);
       color: var(--ink);
       border-radius: 4px;
       text-overflow: clip;
+      user-select: text;
+      -webkit-user-select: text;
     }
 
     td.cell {
@@ -320,7 +329,7 @@
   </div>
 
   <div class="bottom-actions">
-    <span>Press and hold a habit name to reorder</span>
+    <span>Tap to edit • Press and hold to reorder</span>
   </div>
 </div>
 
@@ -476,9 +485,22 @@
     }
   }
 
+  function lockInput(input) {
+    input.readOnly = true;
+    input.style.caretColor = "transparent";
+  }
+
+  function unlockInput(input) {
+    input.readOnly = false;
+    input.style.caretColor = "";
+    input.focus();
+  }
+
   function attachLongPressReorder(nameTd, input, tr, fromIdx, tbody) {
     let pressTimer = null;
     let dragging = false;
+    let moved = false;
+    let downTime = 0;
     let startX = 0;
     let startY = 0;
     let targetIdx = fromIdx;
@@ -493,7 +515,9 @@
     const startDrag = () => {
       dragging = true;
       isReordering = true;
+      lockInput(input);
       input.blur();
+      window.getSelection()?.removeAllRanges();
       tr.classList.add("dragging");
       if (navigator.vibrate) navigator.vibrate(25);
     };
@@ -518,13 +542,17 @@
       }
     };
 
-    const finishDrag = () => {
+    const cleanupListeners = () => {
       clearTimeout(pressTimer);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
       window.removeEventListener("pointercancel", onPointerUp);
+    };
 
+    const finishDrag = () => {
+      cleanupListeners();
       if (!dragging) return;
+
       dragging = false;
       isReordering = false;
       clearIndicators();
@@ -533,12 +561,12 @@
       if (fromIdx < 0 || fromIdx >= updated.length) return;
 
       let insertIdx = placeAfter ? targetIdx + 1 : targetIdx;
-      const [moved] = updated.splice(fromIdx, 1);
+      const [movedRow] = updated.splice(fromIdx, 1);
       if (fromIdx < insertIdx) insertIdx -= 1;
       insertIdx = Math.max(0, Math.min(updated.length, insertIdx));
 
       if (insertIdx !== fromIdx) {
-        updated.splice(insertIdx, 0, moved);
+        updated.splice(insertIdx, 0, movedRow);
         saveRows(updated);
       }
       renderTableOnly();
@@ -547,6 +575,7 @@
     const onPointerMove = (e) => {
       if (!dragging) {
         if (Math.hypot(e.clientX - startX, e.clientY - startY) > 8) {
+          moved = true;
           clearTimeout(pressTimer);
         }
         return;
@@ -556,11 +585,26 @@
     };
 
     const onPointerUp = () => {
+      const wasDragging = dragging;
+      const elapsed = Date.now() - downTime;
       finishDrag();
+
+      if (!wasDragging && !moved && elapsed < 350) {
+        unlockInput(input);
+      }
     };
+
+    nameTd.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+    });
 
     nameTd.addEventListener("pointerdown", (e) => {
       if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
+      if (!input.readOnly && document.activeElement === input) return;
+
+      downTime = Date.now();
+      moved = false;
+      dragging = false;
       startX = e.clientX;
       startY = e.clientY;
       targetIdx = fromIdx;
@@ -625,9 +669,13 @@
       input.type = "text";
       input.className = "habit-name";
       input.value = row.name;
-      input.addEventListener("change", (e) => {
+      lockInput(input);
+
+      const commitName = () => {
+        lockInput(input);
         const updated = loadRows();
-        const val = e.target.value.trim();
+        if (!updated[idx]) return;
+        const val = input.value.trim();
         if (!val) {
           updated.splice(idx, 1);
         } else {
@@ -635,7 +683,13 @@
         }
         saveRows(updated);
         renderTableOnly();
+      };
+
+      input.addEventListener("change", commitName);
+      input.addEventListener("blur", () => {
+        if (!input.readOnly) commitName();
       });
+
       nameTd.appendChild(input);
       attachLongPressReorder(nameTd, input, tr, idx, tbody);
       tr.appendChild(nameTd);
