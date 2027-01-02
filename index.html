@@ -328,9 +328,6 @@
     </table>
   </div>
 
-  <div class="bottom-actions">
-    <span>Tap to edit • Press and hold to reorder</span>
-  </div>
 </div>
 
 <script type="module">
@@ -496,128 +493,147 @@
     input.focus();
   }
 
-  function attachLongPressReorder(nameTd, input, tr, fromIdx, tbody) {
-    let pressTimer = null;
-    let dragging = false;
-    let moved = false;
-    let downTime = 0;
-    let startX = 0;
-    let startY = 0;
-    let targetIdx = fromIdx;
-    let placeAfter = false;
+function attachLongPressReorder(nameTd, input, tr, fromIdx, tbody) {
+  let pressTimer = null;
+  let dragging = false;
+  let moved = false;
+  let downTime = 0;
+  let startX = 0;
+  let startY = 0;
+  let activePointerId = null;
+  let targetIdx = null;
+  let placeAfter = false;
 
-    const clearIndicators = () => {
-      tbody.querySelectorAll("tr").forEach((r) => {
-        r.classList.remove("dragging", "drag-over-top", "drag-over-bottom");
-      });
-    };
+  const clearIndicators = () => {
+    tbody.querySelectorAll("tr").forEach((r) => {
+      r.classList.remove("dragging", "drag-over-top", "drag-over-bottom");
+    });
+  };
 
-    const startDrag = () => {
-      dragging = true;
-      isReordering = true;
-      lockInput(input);
-      input.blur();
-      window.getSelection()?.removeAllRanges();
-      tr.classList.add("dragging");
-      if (navigator.vibrate) navigator.vibrate(25);
-    };
+  const startDrag = () => {
+    dragging = true;
+    isReordering = true;
+    targetIdx = null;
+    placeAfter = false;
+    lockInput(input);
+    input.blur();
+    window.getSelection()?.removeAllRanges();
+    tr.classList.add("dragging");
+    if (navigator.vibrate) navigator.vibrate(25);
+  };
 
-    const updateTarget = (clientY) => {
-      const rowEls = Array.from(tbody.querySelectorAll("tr[data-idx]"));
-      clearIndicators();
-      tr.classList.add("dragging");
+  const updateTargetFromHeaderCell = (clientX, clientY) => {
+    clearIndicators();
+    tr.classList.add("dragging");
 
-      for (const rowEl of rowEls) {
-        const rect = rowEl.getBoundingClientRect();
-        if (clientY >= rect.top && clientY <= rect.bottom) {
-          const idx = Number(rowEl.dataset.idx);
-          const isBottom = clientY > rect.top + rect.height / 2;
-          targetIdx = idx;
-          placeAfter = isBottom;
-          if (idx !== fromIdx) {
-            rowEl.classList.add(isBottom ? "drag-over-bottom" : "drag-over-top");
-          }
-          break;
-        }
-      }
-    };
+    const hitEl = document.elementFromPoint(clientX, clientY);
+    const headerTd = hitEl?.closest?.("tbody tr[data-idx] > td:first-child");
+    if (!headerTd) {
+      targetIdx = null;
+      return;
+    }
 
-    const cleanupListeners = () => {
-      clearTimeout(pressTimer);
-      window.removeEventListener("pointermove", onPointerMove);
-      window.removeEventListener("pointerup", onPointerUp);
-      window.removeEventListener("pointercancel", onPointerUp);
-    };
+    const rowEl = headerTd.parentElement;
+    const idx = Number(rowEl.dataset.idx);
+    const rect = headerTd.getBoundingClientRect();
+    const isBottom = clientY > rect.top + rect.height / 2;
 
-    const finishDrag = () => {
-      cleanupListeners();
-      if (!dragging) return;
+    targetIdx = idx;
+    placeAfter = isBottom;
 
-      dragging = false;
-      isReordering = false;
-      clearIndicators();
+    if (idx !== fromIdx) {
+      rowEl.classList.add(isBottom ? "drag-over-bottom" : "drag-over-top");
+    }
+  };
 
-      const updated = loadRows();
-      if (fromIdx < 0 || fromIdx >= updated.length) return;
+  const cleanupListeners = () => {
+    clearTimeout(pressTimer);
+    if (activePointerId !== null && nameTd.hasPointerCapture?.(activePointerId)) {
+      nameTd.releasePointerCapture(activePointerId);
+    }
+    activePointerId = null;
+    window.removeEventListener("pointermove", onPointerMove);
+    window.removeEventListener("pointerup", onPointerUp);
+    window.removeEventListener("pointercancel", onPointerUp);
+  };
 
-      let insertIdx = placeAfter ? targetIdx + 1 : targetIdx;
-      const [movedRow] = updated.splice(fromIdx, 1);
-      if (fromIdx < insertIdx) insertIdx -= 1;
-      insertIdx = Math.max(0, Math.min(updated.length, insertIdx));
+  const finishDrag = () => {
+    cleanupListeners();
+    if (!dragging) return;
 
-      if (insertIdx !== fromIdx) {
-        updated.splice(insertIdx, 0, movedRow);
-        saveRows(updated);
-      }
+    dragging = false;
+    isReordering = false;
+    clearIndicators();
+
+    const updated = loadRows();
+    if (fromIdx < 0 || fromIdx >= updated.length || targetIdx === null) {
       renderTableOnly();
-    };
+      return;
+    }
 
-    const onPointerMove = (e) => {
-      if (!dragging) {
-        if (Math.hypot(e.clientX - startX, e.clientY - startY) > 8) {
-          moved = true;
-          clearTimeout(pressTimer);
-        }
-        return;
+    let insertIdx = placeAfter ? targetIdx + 1 : targetIdx;
+    const [movedRow] = updated.splice(fromIdx, 1);
+    if (fromIdx < insertIdx) insertIdx -= 1;
+    insertIdx = Math.max(0, Math.min(updated.length, insertIdx));
+
+    if (insertIdx !== fromIdx) {
+      updated.splice(insertIdx, 0, movedRow);
+      saveRows(updated);
+    }
+    renderTableOnly();
+  };
+
+  const onPointerMove = (e) => {
+    if (activePointerId !== null && e.pointerId !== activePointerId) return;
+    if (!dragging) {
+      if (Math.hypot(e.clientX - startX, e.clientY - startY) > 12) {
+        moved = true;
+        clearTimeout(pressTimer);
       }
-      e.preventDefault();
-      updateTarget(e.clientY);
-    };
+      return;
+    }
+    e.preventDefault();
+    updateTargetFromHeaderCell(e.clientX, e.clientY);
+  };
 
-    const onPointerUp = () => {
-      const wasDragging = dragging;
-      const elapsed = Date.now() - downTime;
-      finishDrag();
+  const onPointerUp = (e) => {
+    if (activePointerId !== null && e.pointerId !== activePointerId) return;
+    const wasDragging = dragging;
+    const elapsed = Date.now() - downTime;
+    finishDrag();
 
-      if (!wasDragging && !moved && elapsed < 350) {
-        unlockInput(input);
-      }
-    };
+    if (!wasDragging && !moved && elapsed < 450) {
+      unlockInput(input);
+    }
+  };
 
-    nameTd.addEventListener("contextmenu", (e) => {
-      e.preventDefault();
-    });
+  nameTd.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+  });
 
-    nameTd.addEventListener("pointerdown", (e) => {
-      if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
-      if (!input.readOnly && document.activeElement === input) return;
+  nameTd.addEventListener("pointerdown", (e) => {
+    if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
+    if (!input.readOnly && document.activeElement === input) return;
 
-      downTime = Date.now();
-      moved = false;
-      dragging = false;
-      startX = e.clientX;
-      startY = e.clientY;
-      targetIdx = fromIdx;
-      placeAfter = false;
+    activePointerId = e.pointerId;
+    nameTd.setPointerCapture?.(e.pointerId);
 
-      clearTimeout(pressTimer);
-      pressTimer = setTimeout(startDrag, 350);
+    downTime = Date.now();
+    moved = false;
+    dragging = false;
+    startX = e.clientX;
+    startY = e.clientY;
+    targetIdx = null;
+    placeAfter = false;
 
-      window.addEventListener("pointermove", onPointerMove, { passive: false });
-      window.addEventListener("pointerup", onPointerUp);
-      window.addEventListener("pointercancel", onPointerUp);
-    });
-  }
+    clearTimeout(pressTimer);
+    pressTimer = setTimeout(startDrag, 450);
+
+    window.addEventListener("pointermove", onPointerMove, { passive: false });
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerUp);
+  });
+}
 
   function renderTableOnly() {
     const year = viewDate.getFullYear();
