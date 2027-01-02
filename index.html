@@ -209,13 +209,9 @@
       touch-action: none;
     }
 
-    tbody tr.drag-over-top td {
-      border-top: 2px solid var(--sat-text);
-    }
-
-    tbody tr.drag-over-bottom td {
-      border-bottom: 2px solid var(--sat-text);
-    }
+    tbody tr.drag-over td {
+  background-color: #dce7f3;
+}
 
     .habit-name {
       display: block;
@@ -231,6 +227,7 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      touch-action: none;
       user-select: none;
       -webkit-user-select: none;
       -webkit-touch-callout: none;
